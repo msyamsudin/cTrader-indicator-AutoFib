@@ -110,6 +110,7 @@ namespace cAlgo.Indicators
 
             // --- Tampilkan status di chart ---
             ShowHotkeyStatusOnChart(lockOk, dirOk);
+            UpdateLockStatusOnChart();
 
             currentLow = _savedLow;
             currentHigh = _savedHigh;
@@ -161,8 +162,8 @@ namespace cAlgo.Indicators
 
             if (lockOk && dirOk)
             {
-                text = $"AutoFib | Lock: [{lockKey}]  Direction: [{dirKey}]";
-                Chart.DrawStaticText("HotkeyStatus", text, VerticalAlignment.Top, HorizontalAlignment.Left, Color.LimeGreen);
+                text = $"AutoFib | Lock: [{lockKey}] ({(isLocked ? "TERKUNCI" : "BEBAS")})  Arah: [{dirKey}] | Klik: Low, Ctrl+klik: High";
+                Chart.DrawStaticText("HotkeyStatus", text, VerticalAlignment.Top, HorizontalAlignment.Left, isLocked ? Color.Orange : Color.LimeGreen);
             }
             else
             {
@@ -203,14 +204,15 @@ namespace cAlgo.Indicators
             }
         }
 
-        private void UpdateLockStatusOnChart()
+        private void UpdateLockStatusOnChart(string notice = null)
         {
             // Update teks status agar menampilkan kondisi lock terkini
             string lockKey = string.IsNullOrWhiteSpace(LockHotkey) ? "?" : LockHotkey.Trim().ToUpper();
             string dirKey  = string.IsNullOrWhiteSpace(DirectionHotkey) ? "?" : DirectionHotkey.Trim().ToUpper();
 
             string lockState = isLocked ? "TERKUNCI" : "BEBAS";
-            string text = $"AutoFib | Lock: [{lockKey}] ({lockState})  Direction: [{dirKey}] ({Direction})";
+            string text = $"AutoFib | Lock: [{lockKey}] ({lockState})  Arah: [{dirKey}] ({Direction}) | Klik: Low, Ctrl+klik: High";
+            if (!string.IsNullOrEmpty(notice)) text += " | " + notice;
 
             Chart.DrawStaticText("HotkeyStatus", text, VerticalAlignment.Top, HorizontalAlignment.Left,
                 isLocked ? Color.Orange : Color.LimeGreen);
@@ -218,8 +220,12 @@ namespace cAlgo.Indicators
 
         private void Chart_MouseDown(ChartMouseEventArgs obj)
         {
-            if (isLocked) return;
             if (obj.ChartArea == null) return;
+            if (isLocked)
+            {
+                UpdateLockStatusOnChart("Rentang terkunci: klik diabaikan");
+                return;
+            }
 
             double price = obj.YValue;
 
@@ -295,23 +301,33 @@ namespace cAlgo.Indicators
             DrawOrUpdateHLine("FibHigh", highPrice, highColor, FibLineStyle, LineThickness);
             if (ShowLabels)
                 DrawLevelLabel("FibHighLabel", "100.0%", highPrice, highColor);
+            else
+                Chart.RemoveObject("FibHighLabel");
 
             // Mid (50%)
-            if (!(EnableLevel4 && Level4Value == 0.5))
+            if (!(EnableLevel4 && Math.Abs(Level4Value - 0.5) < 0.0000001))
             {
                 Color midColor = isLocked ? DarkenColor(MidColorUnlocked, 0.5) : MidColorUnlocked;
                 double midPrice = GetPriceFromLevel(0.5);
                 DrawOrUpdateHLine("FibMid", midPrice, midColor, FibLineStyle, LineThickness);
                 if (ShowLabels)
                     DrawLevelLabel("FibMidLabel", "50.0%", midPrice, midColor);
+                else
+                    Chart.RemoveObject("FibMidLabel");
             }
-
+            else
+            {
+                Chart.RemoveObject("FibMid");
+                Chart.RemoveObject("FibMidLabel");
+            }
             // Low (0%)
             Color lowColor = isLocked ? DarkenColor(LowColorUnlocked, 0.5) : LowColorUnlocked;
             double lowPrice = GetPriceFromLevel(0.0);
             DrawOrUpdateHLine("FibLow", lowPrice, lowColor, FibLineStyle, LineThickness);
             if (ShowLabels)
                 DrawLevelLabel("FibLowLabel", "0.0%", lowPrice, lowColor);
+            else
+                Chart.RemoveObject("FibLowLabel");
 
             // Custom Levels
             DrawCustomLevel(1, EnableLevel1, Level1Value, Level1ColorUnlocked);
@@ -323,10 +339,15 @@ namespace cAlgo.Indicators
 
         private void DrawCustomLevel(int index, bool enabled, double fibLevel, Color unlockedColor)
         {
-            if (!enabled) return;
+            string name = $"FibCustom{index}";
+            if (!enabled)
+            {
+                Chart.RemoveObject(name);
+                Chart.RemoveObject(name + "Label");
+                return;
+            }
 
             double price = GetPriceFromLevel(fibLevel);
-            string name = $"FibCustom{index}";
             Color color = isLocked ? DarkenColor(unlockedColor, 0.5) : unlockedColor;
 
             DrawOrUpdateHLine(name, price, color, FibLineStyle, LineThickness);
@@ -335,6 +356,10 @@ namespace cAlgo.Indicators
             {
                 string labelText = $"{(fibLevel * 100):F1}%";
                 DrawLevelLabel($"{name}Label", labelText, price, color);
+            }
+            else
+            {
+                Chart.RemoveObject(name + "Label");
             }
         }
 
@@ -358,7 +383,8 @@ namespace cAlgo.Indicators
         private void DrawLevelLabel(string name, string text, double price, Color color)
         {
             string fullText = $"{text} ({price.ToString("F" + Symbol.Digits)})";
-            Chart.DrawText(name, fullText, Bars.Count - 5, price, color);
+            var label = Chart.DrawText(name, fullText, Bars.Count - 5, price, color);
+            label.FontSize = LabelFontSize;
         }
 
         private void RemoveAllLabels()
