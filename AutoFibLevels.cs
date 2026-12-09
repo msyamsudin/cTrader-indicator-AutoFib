@@ -243,7 +243,8 @@ namespace cAlgo.Indicators
 
         public override void Calculate(int index)
         {
-            if (isLocked) return;   // penting: jangan update saat locked
+            // Lock hanya mencegah perubahan rentang melalui klik chart.
+            // Pembaruan otomatis HH/LL tetap aktif saat terkunci.
 
             if (double.IsNaN(currentLow) || double.IsNaN(currentHigh)) return;
             if (index != Bars.Count - 1) return;
